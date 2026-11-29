@@ -9,6 +9,29 @@ void SystemInit(void) { }
 
 
 
+static void clock_init(void)
+{
+    RCC->CR |= RCC_CR_HSEON;
+    while (!(RCC->CR & RCC_CR_HSERDY));
+
+
+    FLASH -> ACR |= FLASH_ACR_LATENCY_2 ;
+
+    RCC->CFGR |=  RCC_CFGR_PLLSRC ;
+    RCC->CFGR |=  RCC_CFGR_PLLMULL9 ;
+
+    RCC->CFGR |= RCC_CFGR_PPRE1_DIV2;
+
+    RCC->CR |= RCC_CR_PLLON;
+    while ( !(RCC->CR & RCC_CR_PLLRDY) );
+
+
+    RCC->CFGR |= RCC_CFGR_SW_PLL;
+    while ((RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_PLL);
+
+}
+
+
 typedef struct {
     int16_t position;
     uint8_t last_clk;
@@ -134,5 +157,41 @@ void menu_display(int16_t selected) {
 
 int main()
 {
+    clock_init() ;
+    systick_init() ;
+    uart_init() ;
 
+    encoder_t enc ;
+    encoder_init( &enc ) ;
+
+    int16_t last_position = 0;
+    int16_t menu_index = 0;
+
+    menu_display( menu_index );
+
+    while(1)
+    {
+        encoder_update( &enc , systick_ms );
+
+        if (enc.position != last_position) {
+            int16_t delta = enc.position - last_position;
+            last_position = enc.position;
+
+            menu_index = ((menu_index + delta) % MENU_ITEMS + MENU_ITEMS) % MENU_ITEMS;
+
+            menu_display(menu_index);
+    }
+
+    if (enc.button_pressed) {
+        enc.button_pressed = 0;
+        uart_send_string("\r\nSelected: ");
+        uart_send_string(menu_labels[menu_index]);
+        uart_send_string("\r\n");
+
+        /* Add action handlers here */
+        for (volatile uint32_t i = 0; i < 500000; i++);
+        menu_display(menu_index);
+    }
+
+    }
 }
