@@ -35,6 +35,8 @@ static void clock_init(void)
 typedef struct {
     int16_t position;
     uint8_t last_clk;
+    uint32_t clk_change_time;
+    uint8_t last_sw;
     uint8_t button_pressed;
     uint32_t last_button_time;
 } encoder_t;
@@ -44,12 +46,14 @@ typedef struct {
 void encoder_init(encoder_t *enc) {
      RCC->APB2ENR |= RCC_APB2ENR_IOPBEN;
 
-     GPIOB->CRL &= ~(0xFFF << 20);
-     GPIOB->CRL |=  (0x888 << 20);      /* Input with pull-up/pull-down */
+     GPIOB->CRL &= ~(0xFFFU << 20);
+     GPIOB->CRL |=  (0x888U << 20);      /* Input with pull-up/pull-down */
      GPIOB->ODR |=  (1 << 5) | (1 << 6) | (1 << 7);  /* Select pull-up */
 
      enc->position = 0;
      enc->last_clk = (GPIOB->IDR >> 6) & 1;
+     enc->clk_change_time = 0;
+     enc->last_sw = 1;                  /* released */
      enc->button_pressed = 0;
      enc->last_button_time = 0;
 
@@ -57,26 +61,30 @@ void encoder_init(encoder_t *enc) {
 
 
 void encoder_update(encoder_t *enc, uint32_t tick_ms) {
-    uint8_t clk = (GPIOB->IDR >> 6) & 1;
-    uint8_t dt  = (GPIOB->IDR >> 7) & 1;
-    uint8_t sw  = (GPIOB->IDR >> 5) & 1;
+    uint32_t idr = GPIOB->IDR ;
+    uint8_t clk = (idr >> 6) & 1;
+    uint8_t dt  = (idr >> 7) & 1;
+    uint8_t sw  = (idr >> 5) & 1;
 
-    if ( enc->last_clk == 1 && clk == 0 ) {
-        if (dt == 1) {
-            enc->position++;    /* Clockwise */
-        } else {
-            enc->position--;    /* Counterclockwise */
+    if ( clk != enc->last_clk ) {
+        if (clk == 0 && (tick_ms - enc->clk_change_time) >= 2) {
+            if (dt == 1) {
+                enc->position++;    /* Clockwise */
+            } else {
+                enc->position--;    /* Counterclockwise */
+            }
         }
+        enc->clk_change_time = tick_ms;
+        enc->last_clk = clk;
     }
 
-    enc->last_clk = clk;
-
-    /* Button with 50ms debounce */
-    if (sw == 0 && (tick_ms - enc->last_button_time) > 50) {
-        enc->button_pressed = 1;
+    if (sw != enc->last_sw && (tick_ms - enc->last_button_time) > 50) {
+        if (sw == 0) {
+            enc->button_pressed = 1;
+        }
+        enc->last_sw = sw;
         enc->last_button_time = tick_ms;
     }
-
 
 }
 
@@ -173,11 +181,11 @@ int main()
     {
         encoder_update( &enc , systick_ms );
 
-        if (enc.position != last_position) {
+        if ( enc.position != last_position ) {
             int16_t delta = enc.position - last_position;
             last_position = enc.position;
 
-            menu_index = ((menu_index + delta) % MENU_ITEMS + MENU_ITEMS) % MENU_ITEMS;
+            menu_index = ( (menu_index + delta) % MENU_ITEMS + MENU_ITEMS ) % MENU_ITEMS;
 
             menu_display(menu_index);
     }
@@ -189,7 +197,7 @@ int main()
         uart_send_string("\r\n");
 
         /* Add action handlers here */
-        for (volatile uint32_t i = 0; i < 500000; i++);
+        for (volatile uint32_t i = 0; i < 900000; i++);
         menu_display(menu_index);
     }
 
