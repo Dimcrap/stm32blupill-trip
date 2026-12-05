@@ -110,8 +110,8 @@ static void encoder_hw_init(void)
     RCC->APB2ENR |= RCC_APB2ENR_IOPAEN;
     RCC->APB1ENR |= RCC_APB1ENR_TIM3EN;
 
-    GPIOA->CRL &= ~((0xF << 24) | (0xF << 28));
-    GPIOA->CRL |=  ((0x4 << 24) | (0x4 << 28));
+    GPIOA->CRL &= ~((0xF << 24) | (0xF << 28)) ;
+    GPIOA->CRL |=  ((0x4 << 24) | (0x4 << 28)) ;
 
     TIM3->SMCR &= ~TIM_SMCR_SMS;
     TIM3->SMCR |= TIM_SMCR_SMS_0 | TIM_SMCR_SMS_1;  /* Encoder mode 3 */
@@ -234,6 +234,7 @@ int main()
 
         if (delta != 0) {
             last_encoder = enc_pos;
+
             int16_t new_angle = (int16_t)servo_angle + (delta * 2);
             if (new_angle < 0) new_angle = 0;
             if (new_angle > 180) new_angle = 180;
